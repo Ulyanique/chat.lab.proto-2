@@ -1,4 +1,4 @@
-import { count, eq, inArray, sql } from "drizzle-orm";
+import { and, count, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { conversations, documents, messages } from "@/db/schema";
 import { getSettings } from "./config";
@@ -67,6 +67,14 @@ async function boot() {
     service: "indexing-worker",
     handler: async (p) => (await indexDocument(String(p.documentId))) as Record<string, unknown>,
   });
+  registerJob("knowledge.index.batch", {
+    service: "indexing-worker",
+    handler: async (p) => {
+      const ids = Array.isArray(p.documentIds) ? p.documentIds.map(String) : [];
+      for (const id of ids) await indexDocument(id);
+      return { indexed: ids.length };
+    },
+  });
   registerJob("learning.analyze", { service: "learning-worker", handler: async () => ({ ...(await analyzeExperience()) }) });
   registerJob("system.backup", { service: "core", handler: async () => ({ file: await writeBackupFile() }) });
 
@@ -79,7 +87,7 @@ async function boot() {
   bus.on("learning.feedback.received", async () => queueAnalysis());
 
   // ---- recover unfinished work after a restart ----
-  const stuck = await db.select({ id: documents.id }).from(documents).where(inArray(documents.status, ["pending", "indexing"]));
+  const stuck = await db.select({ id: documents.id }).from(documents).where(and(inArray(documents.status, ["pending", "indexing"]), eq(documents.sourceKind, "upload")));
   for (const d of stuck) await queueIndex(d.id);
 
   await startScheduler();

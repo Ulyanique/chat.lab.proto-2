@@ -8,13 +8,14 @@ A useful answer should be able to show **which source passages support it**, wha
 
 ## Current vertical slice (implemented)
 
-- A user supplies a saved HTTPS Wikipedia article HTML page through Knowledge → Upload. No remote fetching or archive crawling occurs.
-- Canonical Wikipedia page URL and article title are retained on the document.
-- Up to 500 deduplicated same-site article links are recorded as `knowledge_relations` with `predicate=links_to` and visible anchor text as evidence.
+- A user can supply a saved HTTPS Wikipedia article HTML page through Knowledge → Upload, or run `npm run wiki:import` on a local, uncompressed MediaWiki `pages-articles` XML dump. No remote fetching or archive crawling occurs.
+- For dump imports, each main-namespace page stores its raw wikitext, source URL, latest revision ID/timestamp, declared license/attribution and source page ID. Completed imports record a SHA-256.
+- Up to 500 deduplicated article links per page are recorded as `knowledge_relations` with `predicate=links_to` and visible anchor text as evidence.
 - `GET /api/knowledge/graph?entity=...` and the Knowledge UI show direct incoming/outgoing links with the originating document and source URL.
-- Import of the document and its extracted edges is transactional. Deleting a source document cascades to its edges.
+- Import metadata, content batches, relation edges, indexing job and page-ID checkpoint commit atomically. A PostgreSQL advisory lock prevents simultaneous runs of the same dump ID. Restart re-reads the XML and skips through the committed page ID; changed filename/size/mtime or provenance requires a new dump ID. Completed dump IDs are idempotent.
+- The index scheduler processes imported page IDs in bounded batch jobs. Deleting a source document cascades to its edges; deleting the import record cascades to its pages.
 
-**Semantics and limits:** these edges describe page navigation, not verified facts or causal dependencies. This slice does not fetch sources, ingest XML dumps/Wayback, preserve the exact archived response or revision/license, extract claims, resolve aliases, traverse multiple hops, or handle images/audio/video. HTML parsing is conservative and capped; links without readable anchor text are ignored. The existing document importer still supplies the separate chunk/search index.
+**Semantics and limits:** these edges describe page navigation, not verified facts or causal dependencies. The dump importer reads only the latest page revision in uncompressed, page-ID-ordered `pages-articles` XML; it skips non-main namespaces and wikitext over 2 million characters. Resume verifies the dump ID, filename, size, modification time and provenance metadata, then re-reads the source from the beginning. The completed file checksum is recorded, but is not precomputed on an interrupted run. Dump page text is retained as raw wikitext and currently flows to the existing chunker without a full wikitext-to-text normalization pass, so retrieval may expose markup. The importer does not fetch sources or ingest Wayback snapshots, preserve full page history or the exact original XML archive bytes, extract claims, resolve aliases, traverse multiple hops, or handle images/audio/video. Saved-HTML imports are not immutable HTTP snapshots. Edges without readable anchor text are ignored.
 
 ## Canonical data model (target)
 
@@ -50,7 +51,7 @@ Wikipedia is a useful broad starting corpus, not a gold standard. Import a selec
 Acceptance: local-only HTML import, stable canonical URL, same-site link filtering, dedupe and bound, exact visible anchor evidence, transactional persistence, graph lookup, source deletion cascade, invalid/hostile page tests. No network crawler.
 
 ### B. Corpus-scale Wikipedia ingest
-Add a resumable dump reader, checkpoints, checksums, duplicate detection, attribution, revision identity and resource budgets. Test on a small pinned sample first; restart must not duplicate pages. Measure throughput and extraction coverage before scaling.
+The initial uncompressed XML reader/checkpoint is implemented. Next add compressed-stream support, pinned sample fixtures, page-count/throughput estimates, stronger content-hash verification on resume, cancellation/status UI, and measured resource budgets. Test restart on a small dump and prove no duplicate pages, relations or indexing jobs before attempting a full corpus.
 
 ### C. Evidence-backed claims
 Use typed assertions and exact passage references. Start with explicit structured markup (links/templates/infoboxes), then optional model-assisted candidates. Build a manually reviewed evaluation set and contradiction fixtures; never label a raw inferred edge as a fact.

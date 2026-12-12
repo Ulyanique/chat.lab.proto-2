@@ -24,7 +24,19 @@ For a production build use `npm run build` and `npm start -- --hostname localhos
 
 The first knowledge-growth slice builds an inspectable **article-link graph**, not a fact engine. Save an article page from `https://*.wikipedia.org/wiki/...` as HTML and upload it in **Knowledge**. The importer keeps the canonical source URL and records up to 500 deduplicated article links with their visible link text. Search an article title in **Article link graph** to inspect direct incoming/outgoing references and open the source.
 
-This currently requires user-supplied saved HTML; it does not crawl Wikipedia or the Wayback Machine, parse database dumps, decide whether claims are true, or follow graph paths. An edge means only “this article links to that article.” The extraction is deliberately conservative and is not a substitute for preserving the original snapshot, revision date, license/attribution, and exact evidence span. See [Knowledge architecture](KNOWLEDGE_ARCHITECTURE.md) for the staged design.
+For a small offline MediaWiki XML `pages-articles` dump, there is also a resumable CLI importer. First review the dump's license/attribution requirements, use a dedicated dump ID, and test with a page limit:
+
+```bash
+npm run db:push
+npm run wiki:import -- --file ./enwiki-sample.xml \
+  --dump-id enwiki-20261201-sample --language en \
+  --license "CC BY-SA 4.0 / GFDL" \
+  --attribution "Wikipedia contributors; see source revisions" --max-pages 100
+```
+
+The importer stores each page's latest revision ID and timestamp, raw wikitext, source URL, license/attribution, link edges and a restart checkpoint. Re-run the exact command **without** `--max-pages` to continue. The file must be uncompressed XML; decompress `.bz2` externally first. Resuming re-reads earlier XML and skips through the last committed page ID. Once a full import completes, its SHA-256 is recorded. Keep the dump ID and file unchanged when resuming.
+
+These are early ingestion tools, not a complete knowledge engine: they do not crawl Wikipedia or the Wayback Machine, import page histories, resolve facts/contradictions, traverse multi-hop graph paths, or process images/audio/video. Graph edges mean only “this page links to that page.” Saved HTML import keeps extracted text and canonical URL, not an immutable copy of the original HTTP response. See [Knowledge architecture](KNOWLEDGE_ARCHITECTURE.md) for the stages and current limits.
 
 ## Model setup
 
@@ -42,7 +54,7 @@ Without any LLM the app runs with a **built-in extractive responder** (it quotes
 | Context Manager: budgeted history + profile + memory + RAG sources per request | ✅ |
 | Model Manager: providers (Ollama, LM Studio, llama.cpp, built-in), per-task bindings, load/unload, rollback | ✅ |
 | Memory: 4 types, rule-based (+ optional LLM) extraction, dedupe, contradiction handling, forgetting, edit/pin/delete, policy | ✅ |
-| Knowledge: TXT/MD/PDF/DOCX/HTML/JSON/CSV/code import, chunking, embeddings, hybrid search, citations | ✅ |
+| Knowledge: document import/RAG, Wikipedia HTML graph, resumable XML dump prototype with page/revision/license provenance | 🟡 |
 | Learning: feedback, analysis, versioned datasets, evaluation + guarded promotion, rollback, fine-tune *preparation* | ✅ (training itself is external) |
 | Agents + Tools: registry, permissions, sandboxed files, audit log, run history, custom agents | ✅ |
 | Runtime: event bus, prioritised job queue, crash recovery, resource-aware pausing, monitoring, backups | ✅ |

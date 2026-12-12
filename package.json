@@ -4,6 +4,7 @@
   "scripts": {
     "dev": "next dev",
     "db:push": "drizzle-kit push",
+    "wiki:import": "tsx scripts/import-wikipedia.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
@@ -21,6 +22,7 @@
     "react-dom": "19.2.6",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
+    "saxes": "6.0.0",
     "unpdf": "^3.1.0",
     "zustand": "^5.1.0"
   },
