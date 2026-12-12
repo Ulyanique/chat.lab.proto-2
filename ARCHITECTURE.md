@@ -15,7 +15,7 @@ Principle: **the model is a replaceable compute component.** Memory, knowledge, 
 | Chat Engine / Context Manager / Prompt Engine | `src/modules/chat/*` |
 | Model Router / Model Manager / Providers | `src/modules/models/*` — `ModelProvider` interface in `types.ts`; adapters in `providers/` |
 | Memory | `src/modules/memory/*` |
-| Knowledge (Document Processor, Embedding adapter, RAG search) | `src/modules/knowledge/*`; embeddings go through `embedTexts()` in the model manager |
+| Knowledge (document processing, embedding adapter, RAG + source-backed article-link graph) | `src/modules/knowledge/*`; embeddings go through `embedTexts()` in the model manager; current Wikipedia slice is documented in `KNOWLEDGE_ARCHITECTURE.md` |
 | Learning (feedback, analyzer, dataset builder, evaluation, fine-tune prep) | `src/modules/learning/*` |
 | Tools / Agents | `src/modules/tools/*`, `src/modules/agents/*` |
 | Monitoring / Backup | `src/modules/monitoring/*`, `src/modules/system/backup.ts` |
@@ -31,11 +31,11 @@ Principle: **the model is a replaceable compute component.** Memory, knowledge, 
 
 ## Chat request lifecycle
 
-1. `POST /api/chat/:id/message` → `runChat()` stores the user message, emits `chat.message.received`.
+1. `POST /api/chat/:id/message` → `runChat()` stores the user message, emits `chat.message.received`. On edit, `editUserMessage()` updates the prompt and removes subsequent messages in one transaction. The cutoff is compared in PostgreSQL to preserve microsecond precision.
 2. Model Router picks the task (`code`/`chat`), `resolveModel` maps it to a bound model (falls back to the built-in provider if the runtime is offline).
 3. Context Manager builds: system prompt (profile + memory hits + RAG excerpts) + as much recent history as fits the context window.
 4. Provider streams chunks → SSE `delta` events. Client disconnect aborts generation; the partial answer is saved.
-5. `chat.response.generated` → memory worker extracts facts from the user message in the background (never blocks chat; paused while a generation is active).
+5. `chat.response.generated` → the runtime queues `memory.extract` only when `userMessageId` is present. Opted-out prompts store `meta.skipMemoryExtraction` so regeneration and already-queued jobs respect that choice. The worker rechecks the global policy and skips title-based episodic summaries for mixed-privacy conversations.
 
 ## Mapping to the target monorepo
 

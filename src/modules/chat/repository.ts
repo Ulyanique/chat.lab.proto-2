@@ -1,4 +1,4 @@
-import { asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { conversations, feedback, messages } from "@/db/schema";
 import { notFound } from "@/core/errors";
@@ -37,6 +37,25 @@ export async function getConversationWithMessages(id: string) {
     .where(eq(messages.conversationId, id))
     .orderBy(asc(messages.createdAt));
   return { conversation, messages: rows };
+}
+
+/** Replace a prompt and discard only the continuation of this conversation. */
+export async function editUserMessage(conversationId: string, id: string, content: string, skipMemoryExtraction: boolean) {
+  return db.transaction(async (tx) => {
+    const target = and(eq(messages.id, id), eq(messages.conversationId, conversationId), eq(messages.role, "user"));
+    const [row] = await tx.select({ meta: messages.meta }).from(messages).where(target).for("update");
+    if (!row) throw notFound("Message");
+
+    // Compare in PostgreSQL: a JS Date loses microseconds and can put the target itself past the cutoff.
+    const cutoff = tx.select({ createdAt: messages.createdAt }).from(messages).where(target);
+    await tx.delete(messages).where(and(eq(messages.conversationId, conversationId), gt(messages.createdAt, cutoff)));
+    const [updated] = await tx
+      .update(messages)
+      .set({ content, meta: { ...row.meta, edited: true, skipMemoryExtraction: skipMemoryExtraction || !!row.meta.skipMemoryExtraction } })
+      .where(target)
+      .returning({ id: messages.id, content: messages.content });
+    return updated;
+  });
 }
 
 export async function renameConversation(id: string, title: string) {

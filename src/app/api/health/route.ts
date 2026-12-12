@@ -1,16 +1,16 @@
-import { db } from "@/db";
 import { sql } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
+    const { db } = await import("@/db");
     await db.execute(sql`select 1`);
-    // Boot the core runtime (scheduler, workers, monitoring) as soon as the server is probed.
+    // A reachable database without the schema is not a ready application.
     const { ensureRuntime } = await import("@/core/runtime");
-    await ensureRuntime().catch(() => undefined);
+    await ensureRuntime();
     return Response.json({ ok: true });
   } catch {
-    return Response.json({ ok: false }, { status: 500 });
+    return Response.json({ ok: false }, { status: 503 });
   }
 }

@@ -1,6 +1,6 @@
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { chunks, documents } from "@/db/schema";
+import { chunks, documents, knowledgeRelations } from "@/db/schema";
 import { getSettings } from "@/core/config";
 import { AppError, notFound } from "@/core/errors";
 import { bus } from "@/modules/events/bus";
@@ -9,25 +9,42 @@ import { PRIORITY, enqueue } from "@/modules/scheduler/scheduler";
 import { keywordScore } from "@/lib/text";
 import { chunkText } from "./chunker";
 import { extractText } from "./extract";
+import { extractWikipediaArticle } from "./wikipedia";
 
-export async function importDocument(input: { title?: string; filename?: string; mime?: string; buffer?: Buffer; text?: string }) {
+export async function importDocument(input: { title?: string; filename?: string; mime?: string; buffer?: Buffer; text?: string; sourceUrl?: string }) {
   let text = input.text ?? "";
   const filename = input.filename ?? null;
   if (input.buffer) text = await extractText(filename ?? "file.txt", input.buffer);
   text = text.replace(/\u0000/g, "").trim();
   if (!text) throw new AppError("Document is empty or no text could be extracted", 422, "empty");
-  const title = (input.title || filename || text.slice(0, 60)).trim();
-  const [doc] = await db
-    .insert(documents)
-    .values({
-      title,
-      filename,
-      mime: input.mime ?? null,
-      size: input.buffer?.length ?? Buffer.byteLength(text),
-      content: text,
-      status: "pending",
-    })
-    .returning({ id: documents.id, title: documents.title, status: documents.status });
+  const wiki = input.buffer && /\.html?$/i.test(filename ?? "")
+    ? extractWikipediaArticle(input.buffer.toString("utf8"), input.sourceUrl)
+    : null;
+  const title = (input.title || wiki?.title || filename || text.slice(0, 60)).trim();
+  const doc = await db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(documents)
+      .values({
+        title,
+        filename,
+        mime: input.mime ?? null,
+        size: input.buffer?.length ?? Buffer.byteLength(text),
+        content: text,
+        sourceUrl: wiki?.sourceUrl ?? input.sourceUrl ?? null,
+        status: "pending",
+      })
+      .returning({ id: documents.id, title: documents.title, status: documents.status });
+    if (wiki?.links.length) {
+      await tx.insert(knowledgeRelations).values(wiki.links.map((link) => ({
+        documentId: created.id,
+        subject: wiki.title,
+        predicate: "links_to",
+        object: link.title,
+        evidence: link.evidence,
+      })));
+    }
+    return { ...created, relationCount: wiki?.links.length ?? 0 };
+  });
   void bus.emit("knowledge.document.imported", { documentId: doc.id });
   return doc;
 }
@@ -69,6 +86,7 @@ export async function listDocuments() {
       title: documents.title,
       filename: documents.filename,
       mime: documents.mime,
+      sourceUrl: documents.sourceUrl,
       size: documents.size,
       status: documents.status,
       error: documents.error,
@@ -82,7 +100,9 @@ export async function listDocuments() {
 export async function getDocument(id: string) {
   const [doc] = await db.select().from(documents).where(eq(documents.id, id));
   if (!doc) throw notFound("Document");
-  return { ...doc, content: doc.content.slice(0, 20_000) };
+  const { rawContent, ...publicFields } = doc;
+  void rawContent;
+  return { ...publicFields, content: doc.content.slice(0, 20_000) };
 }
 
 export async function deleteDocument(id: string) {
@@ -123,6 +143,31 @@ export async function searchKnowledge(query: string, topK = 4, minScore = 0.2): 
     .filter((h) => h.score >= minScore)
     .sort((a, b) => b.score - a.score)
     .slice(0, topK);
+}
+
+/** Direct, source-backed article links. These edges mean "the page links to", not "this is true of". */
+export async function searchKnowledgeGraph(entity: string, limit = 50) {
+  const needle = entity.trim().slice(0, 180);
+  if (!needle) return [];
+  return db
+    .select({
+      id: knowledgeRelations.id,
+      subject: knowledgeRelations.subject,
+      predicate: knowledgeRelations.predicate,
+      object: knowledgeRelations.object,
+      evidence: knowledgeRelations.evidence,
+      documentId: documents.id,
+      sourceTitle: documents.title,
+      sourceUrl: documents.sourceUrl,
+    })
+    .from(knowledgeRelations)
+    .innerJoin(documents, eq(documents.id, knowledgeRelations.documentId))
+    .where(or(
+      sql`lower(${knowledgeRelations.subject}) = lower(${needle})`,
+      sql`lower(${knowledgeRelations.object}) = lower(${needle})`,
+    ))
+    .orderBy(knowledgeRelations.subject, knowledgeRelations.object)
+    .limit(Math.max(1, Math.min(limit, 100)));
 }
 
 export async function knowledgeStats() {

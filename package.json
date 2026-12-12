@@ -3,10 +3,14 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "db:push": "drizzle-kit push",
+    "wiki:import": "tsx scripts/import-wikipedia.ts",
+    "wiki:evaluate": "tsx scripts/evaluate-wikitext.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts"
   },
   "dependencies": {
     "dotenv": "17.3.1",
@@ -19,6 +23,7 @@
     "react-dom": "19.2.6",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
+    "saxes": "6.0.0",
     "unpdf": "^3.1.0",
     "zustand": "^5.1.0"
   },
@@ -33,6 +38,7 @@
     "eslint-config-next": "16.4.6",
     "postcss": "8.5.23",
     "tailwindcss": "4.1.17",
+    "tsx": "4.23.15",
     "typescript": "5.9.3"
   }
 }

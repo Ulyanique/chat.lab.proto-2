@@ -77,7 +77,7 @@ export function ChatView({ conversationId }: { conversationId?: string }) {
           <div className="mx-auto flex h-full max-w-2xl flex-col justify-center px-6 text-center">
             <div className="text-lg font-semibold">What can I help with?</div>
             <p className="mt-2 text-xs leading-5 text-muted">
-              Runs entirely on this computer. Conversations, memory and documents never leave local storage.
+              Conversations, memory and documents are stored on the machine running Local AI Core.
               <br />
               Tell me something to remember (“remember that I prefer short answers”), or import documents in Knowledge.
             </p>

@@ -61,6 +61,23 @@ interface Audit {
 const blank = { name: "", description: "", systemPrompt: "", tools: [] as string[], modelTask: "chat", maxSteps: 4 };
 const preview = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v)).slice(0, 220);
 
+function StepList({ steps }: { steps: Step[] }) {
+  return (
+    <ol className="space-y-1.5 text-xs">
+      {steps.map((s, i) => (
+        <li key={i} className="rounded-sm border border-line bg-bg px-2.5 py-1.5">
+          <div className="flex items-center justify-between">
+            <span><Badge tone={s.ok ? "ok" : "err"}>{s.kind}</Badge> <span className="font-mono">{s.name}</span></span>
+            <span className="text-muted">{s.ms} ms</span>
+          </div>
+          {s.input !== undefined && Object.keys(s.input as object).length > 0 && <div className="mt-1 break-all font-mono text-muted">in: {preview(s.input)}</div>}
+          {s.output !== undefined && <div className="mt-0.5 break-all font-mono text-muted">out: {preview(s.output)}</div>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export function AgentsPage() {
   const { data, error, reload } = useApi<Data>("/api/agents", 4000);
   const { data: audit } = useApi<{ audit: Audit[]; workspace: string }>("/api/tools", 8000);
@@ -98,21 +115,6 @@ export function AgentsPage() {
       setErr(e instanceof Error ? e.message : "Failed");
     }
   };
-
-  const StepList = ({ steps }: { steps: Step[] }) => (
-    <ol className="space-y-1.5 text-xs">
-      {steps.map((s, i) => (
-        <li key={i} className="rounded-sm border border-line bg-bg px-2.5 py-1.5">
-          <div className="flex items-center justify-between">
-            <span><Badge tone={s.ok ? "ok" : "err"}>{s.kind}</Badge> <span className="font-mono">{s.name}</span></span>
-            <span className="text-muted">{s.ms} ms</span>
-          </div>
-          {s.input !== undefined && Object.keys(s.input as object).length > 0 && <div className="mt-1 break-all font-mono text-muted">in: {preview(s.input)}</div>}
-          {s.output !== undefined && <div className="mt-0.5 break-all font-mono text-muted">out: {preview(s.output)}</div>}
-        </li>
-      ))}
-    </ol>
-  );
 
   return (
     <Page>

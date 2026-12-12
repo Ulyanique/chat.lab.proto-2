@@ -1,0 +1,50 @@
+[
+  {
+    "id": "lead-and-links",
+    "wikitext": "{{Infobox settlement|name=Hidden template value}}\n'''Aster Point''' is a town in [[Mira Province]].\nIt lies in [[Lumen Republic]].<ref>synthetic citation</ref>",
+    "expected": "Aster Point is a town in Mira Province.\nIt lies in Lumen Republic.",
+    "required": ["Aster Point", "Mira Province", "Lumen Republic"]
+  },
+  {
+    "id": "headings-and-lists",
+    "wikitext": "== History ==\nThe settlement grew near the [[Saffron River|river]].\n* It was founded in 1880.\n* It opened in 1902.",
+    "expected": "History\nThe settlement grew near the river.\nIt was founded in 1880.\nIt opened in 1902.",
+    "required": ["History", "river", "1880", "1902"]
+  },
+  {
+    "id": "display-templates",
+    "wikitext": "{{convert|24|km|mi}} east of [[North City]]. {{lang|es|buenos días}}.",
+    "expected": "24 km east of North City. buenos días.",
+    "required": ["24 km", "North City", "buenos días"]
+  },
+  {
+    "id": "simple-table",
+    "wikitext": "{| class=\"wikitable\"\n! Year !! Event\n|-\n| 2001 || [[Founding|founded]]\n|-\n| 2005 || Opened\n|}",
+    "expected": "Year | Event\n2001 | founded\n2005 | Opened",
+    "required": ["Year", "2001", "founded", "2005", "Opened"]
+  },
+  {
+    "id": "external-link-and-break",
+    "wikitext": "An [https://example.test/source outside report] confirms the claim.<br>Again.",
+    "expected": "An outside report confirms the claim.\nAgain.",
+    "required": ["outside report", "claim", "Again"]
+  },
+  {
+    "id": "nested-display-template",
+    "wikitext": "{{nowrap|about {{convert|5|km|mi}} away}}.",
+    "expected": "about 5 km away.",
+    "required": ["about 5 km away"]
+  },
+  {
+    "id": "unicode-target-and-label",
+    "wikitext": "[[東京|とうきょう]] is written as café in this passage, with Ελληνικά and 中文.",
+    "expected": "とうきょう is written as café in this passage, with Ελληνικά and 中文.",
+    "required": ["とうきょう", "café", "Ελληνικά", "中文"]
+  },
+  {
+    "id": "media-and-categories",
+    "wikitext": "[[Category:Demo]]\nA [[File:map.png|thumb|A map]] shows [[Subject]].",
+    "expected": "A shows Subject.",
+    "required": ["Subject"]
+  }
+]

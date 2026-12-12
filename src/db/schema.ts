@@ -38,6 +38,7 @@ export type MessageMeta = {
   sources?: { documentId: string; title: string; chunkIndex: number; score: number; snippet: string }[];
   memory?: { id: string; type: string; content: string }[];
   edited?: boolean;
+  skipMemoryExtraction?: boolean; // Applies to this prompt even on later retries or regenerations.
 };
 
 export const messages = pgTable(
@@ -77,6 +78,26 @@ export const memoryRecords = pgTable(
   (t) => [index("memory_type_idx").on(t.type, t.status)],
 );
 
+/** Provenance and restart checkpoints for offline corpus imports. */
+export const knowledgeImports = pgTable("knowledge_imports", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  dumpId: text("dump_id").notNull().unique(),
+  filename: text("filename").notNull(),
+  fileSize: text("file_size").notNull(),
+  fileMtimeMs: text("file_mtime_ms").notNull(),
+  language: text("language").notNull(),
+  license: text("license").notNull(),
+  attribution: text("attribution").notNull(),
+  sha256: text("sha256"),
+  status: text("status").notNull().default("running"), // running | paused | completed | failed
+  lastPageId: text("last_page_id"),
+  importedPages: integer("imported_pages").notNull().default(0),
+  skippedPages: integer("skipped_pages").notNull().default(0),
+  error: text("error"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
 /** Knowledge Base (separate from personal memory) */
 export const documents = pgTable("documents", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -85,11 +106,37 @@ export const documents = pgTable("documents", {
   mime: text("mime"),
   size: integer("size").notNull().default(0),
   content: text("content").notNull().default(""),
+  rawContent: text("raw_content"),
+  sourceUrl: text("source_url"),
+  sourceKind: text("source_kind").notNull().default("upload"),
+  sourceImportId: uuid("source_import_id").references(() => knowledgeImports.id, { onDelete: "cascade" }),
+  sourcePageId: text("source_page_id"),
+  revisionId: text("revision_id"),
+  revisionTimestamp: text("revision_timestamp"),
+  license: text("license"),
+  attribution: text("attribution"),
   status: text("status").notNull().default("pending"), // pending | indexing | indexed | error
   error: text("error"),
   chunkCount: integer("chunk_count").notNull().default(0),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, (t) => [uniqueIndex("documents_wiki_revision_uq").on(t.sourceImportId, t.revisionId)]);
+
+/** Provenance-backed article-to-article links; these are references, not asserted facts. */
+export const knowledgeRelations = pgTable(
+  "knowledge_relations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    documentId: uuid("document_id")
+      .notNull()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    subject: text("subject").notNull(),
+    predicate: text("predicate").notNull().default("links_to"),
+    object: text("object").notNull(),
+    evidence: text("evidence").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("knowledge_rel_subject_idx").on(t.subject), index("knowledge_rel_object_idx").on(t.object)],
+);
 
 export const chunks = pgTable(
   "chunks",
