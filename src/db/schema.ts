@@ -106,6 +106,7 @@ export const documents = pgTable("documents", {
   mime: text("mime"),
   size: integer("size").notNull().default(0),
   content: text("content").notNull().default(""),
+  rawContent: text("raw_content"),
   sourceUrl: text("source_url"),
   sourceKind: text("source_kind").notNull().default("upload"),
   sourceImportId: uuid("source_import_id").references(() => knowledgeImports.id, { onDelete: "cascade" }),

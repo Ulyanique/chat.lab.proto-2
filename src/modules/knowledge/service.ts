@@ -100,7 +100,9 @@ export async function listDocuments() {
 export async function getDocument(id: string) {
   const [doc] = await db.select().from(documents).where(eq(documents.id, id));
   if (!doc) throw notFound("Document");
-  return { ...doc, content: doc.content.slice(0, 20_000) };
+  const { rawContent, ...publicFields } = doc;
+  void rawContent;
+  return { ...publicFields, content: doc.content.slice(0, 20_000) };
 }
 
 export async function deleteDocument(id: string) {

@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import path from "node:path";
-import { eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, pool } from "@/db";
-import { documents, jobs, knowledgeImports, knowledgeRelations } from "@/db/schema";
+import { chunks, documents, jobs, knowledgeImports, knowledgeRelations } from "@/db/schema";
 import { PRIORITY } from "@/modules/scheduler/scheduler";
 import { extractWikitextLinks, readMediaWikiDump, type MediaWikiPage } from "./mediawiki";
+import { normalizeWikitext } from "./wikitext";
 
 export interface WikipediaDumpOptions {
   file: string;
@@ -50,6 +51,35 @@ export async function importWikipediaDump(options: WikipediaDumpOptions) {
   }
 }
 
+/** One-time upgrade for completed imports made before normalized text/rawContent were split. */
+async function normalizeLegacyDocuments(importId: string) {
+  let normalized = 0;
+  for (;;) {
+    const legacy = await db.select({ id: documents.id, sourcePageId: documents.sourcePageId, raw: documents.content })
+      .from(documents)
+      .where(and(eq(documents.sourceImportId, importId), isNull(documents.rawContent)))
+      .orderBy(asc(documents.sourcePageId))
+      .limit(DEFAULT_BATCH_SIZE);
+    if (!legacy.length) return normalized;
+    await db.transaction(async (tx) => {
+      const ids = legacy.map((doc) => doc.id);
+      await tx.delete(chunks).where(inArray(chunks.documentId, ids));
+      for (const doc of legacy) {
+        await tx.update(documents)
+          .set({ rawContent: doc.raw, content: normalizeWikitext(doc.raw), status: "pending", chunkCount: 0 })
+          .where(and(eq(documents.id, doc.id), isNull(documents.rawContent)));
+      }
+      await tx.insert(jobs).values({
+        type: "knowledge.index.batch",
+        priority: PRIORITY.indexing,
+        payload: { importId, documentIds: ids },
+        dedupeKey: `wiki-normalize:${importId}:${legacy[0].sourcePageId ?? legacy[0].id}`,
+      }).onConflictDoNothing({ target: jobs.dedupeKey });
+    });
+    normalized += legacy.length;
+  }
+}
+
 async function runWikipediaDump(options: WikipediaDumpOptions) {
   const file = path.resolve(options.file);
   const dumpId = options.dumpId.trim();
@@ -82,7 +112,8 @@ async function runWikipediaDump(options: WikipediaDumpOptions) {
       }
     }
     if (record.status === "completed") {
-      return { id: record.id, status: record.status, imported: record.importedPages, skipped: record.skippedPages, sha256: record.sha256, resumed: false };
+      const normalized = await normalizeLegacyDocuments(record.id);
+      return { id: record.id, status: record.status, imported: record.importedPages, skipped: record.skippedPages, sha256: record.sha256, resumed: false, normalized };
     }
     [record] = await db.update(knowledgeImports)
       .set({ status: "running", error: null, updatedAt: new Date() })
@@ -123,7 +154,8 @@ async function runWikipediaDump(options: WikipediaDumpOptions) {
             filename: `${dumpId}:${page.pageId}`,
             mime: "text/x-wiki",
             size: Buffer.byteLength(page.text),
-            content: page.text,
+            content: normalizeWikitext(page.text),
+            rawContent: page.text,
             sourceUrl: safeSourceUrl(language, page.title),
             sourceKind: "wikipedia_dump",
             sourceImportId: importId,
@@ -222,6 +254,7 @@ async function runWikipediaDump(options: WikipediaDumpOptions) {
       skipped: done.skippedPages,
       sha256,
       resumed: Boolean(resumeAfter),
+      normalized: 0,
     };
   } catch (error) {
     await db.update(knowledgeImports)

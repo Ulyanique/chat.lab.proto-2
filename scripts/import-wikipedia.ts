@@ -21,7 +21,7 @@ Usage:
     --language en --license "CC BY-SA 4.0 / GFDL" \\
     --attribution "Wikipedia contributors; see source revisions" [--batch-size 25] [--max-pages 100]
 
-The dump ID must identify one immutable file/version. Re-running the same ID resumes from the last committed page ID. A completed import is a no-op. .bz2 files must be decompressed before import.`;
+The dump ID must identify one immutable file/version. Re-running the same ID resumes from the last committed page ID. Completed imports are normally a no-op (legacy raw-Wikitext rows are normalized once). .bz2 files must be decompressed before import.`;
 
 async function main() {
   if (process.argv.includes("--help") || process.argv.includes("-h")) {

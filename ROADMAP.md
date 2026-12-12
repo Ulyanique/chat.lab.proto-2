@@ -29,7 +29,7 @@ See [`KNOWLEDGE_ARCHITECTURE.md`](KNOWLEDGE_ARCHITECTURE.md) for scope and accep
 ⬜ multimodality, voice, local speech recognition, visual module editor
 
 ## Next steps (suggested order)
-1. Add a pinned, redistributable miniature Wikipedia XML fixture, cancellation/status UI, compressed streaming and stronger resume integrity checks; measure memory, throughput and indexing load.
+1. Evaluate Wikitext normalization against a small license-reviewed set of real pages; add a pinned XML fixture, cancellation/status UI, compressed streaming and stronger resume integrity checks, then measure memory, throughput and indexing load.
 2. Add snapshot/version provenance for Wayback before any bulk archive ingestion; enforce per-host rate limits and source allowlists.
 3. Introduce typed claims with exact evidence spans and review states; keep extracted hypotheses separate from accepted facts, and test conflicts against a small gold set.
 4. Add bounded graph traversal and entity resolution, then multimodal adapters (OCR/ASR/table extraction) that emit the same provenance-bearing document/claim records.

@@ -34,7 +34,9 @@ npm run wiki:import -- --file ./enwiki-sample.xml \
   --attribution "Wikipedia contributors; see source revisions" --max-pages 100
 ```
 
-The importer stores each page's latest revision ID and timestamp, raw wikitext, source URL, license/attribution, link edges and a restart checkpoint. Re-run the exact command **without** `--max-pages` to continue. The file must be uncompressed XML; decompress `.bz2` externally first. Resuming re-reads earlier XML and skips through the last committed page ID. Once a full import completes, its SHA-256 is recorded. Keep the dump ID and file unchanged when resuming.
+The importer stores each page's latest revision ID and timestamp, normalized text for search, the raw wikitext for provenance, source URL, license/attribution, link edges and a restart checkpoint. Re-run the exact command **without** `--max-pages` to continue. The file must be uncompressed XML; decompress `.bz2` externally first. Resuming re-reads earlier XML and skips through the last committed page ID. Once a full import completes, its SHA-256 is recorded. Keep the dump ID and file unchanged when resuming. Re-running a completed import also performs a one-time normalize/re-index upgrade for any pages from the earlier raw-Wikitext-only version.
+
+The deterministic Wikitext projection has a small synthetic regression set: run `npm run wiki:evaluate`. This checks seven hand-authored cases, not fidelity on real Wikipedia. It removes unknown templates (including infoboxes), while raw wikitext is retained separately; review search results before trusting coverage.
 
 These are early ingestion tools, not a complete knowledge engine: they do not crawl Wikipedia or the Wayback Machine, import page histories, resolve facts/contradictions, traverse multi-hop graph paths, or process images/audio/video. Graph edges mean only “this page links to that page.” Saved HTML import keeps extracted text and canonical URL, not an immutable copy of the original HTTP response. See [Knowledge architecture](KNOWLEDGE_ARCHITECTURE.md) for the stages and current limits.
 
@@ -62,7 +64,7 @@ Without any LLM the app runs with a **built-in extractive responder** (it quotes
 
 ## Checks
 
-Run `npm run lint` and `npm run typecheck`. The integration tests use a **separate**, freshly initialized PostgreSQL database and the built-in responder. They don't require a dev server or local LLM. Create a disposable `app_test` database, then run:
+Run `npm run lint`, `npm run typecheck` and `npm run wiki:evaluate` (a small, synthetic, exact-output Wikitext regression corpus). The integration tests use a **separate**, freshly initialized PostgreSQL database and the built-in responder. They don't require a dev server or local LLM. Create a disposable `app_test` database, then run:
 
 ```bash
 export TEST_DATABASE_URL='postgresql://postgres:postgres@127.0.0.1:5432/app_test'

@@ -10,6 +10,7 @@ import { pool } from "@/db";
 import { stopMonitoring } from "@/modules/monitoring/system";
 import { stopScheduler } from "@/modules/scheduler/scheduler";
 import { importWikipediaDump } from "@/modules/knowledge/wikipedia-dump";
+import { indexDocument } from "@/modules/knowledge/service";
 
 before(async () => {
   const response = await GET();
@@ -60,7 +61,7 @@ test("dump imports checkpoint atomically, resume without duplicates, and retain 
   assert.equal(resumed.skipped, 1);
   assert.match(resumed.sha256 ?? "", /^[\da-f]{64}$/);
 
-  const documents = await pool.query(`select id, title, revision_id, revision_timestamp, source_page_id, source_url, license, attribution, content
+  const documents = await pool.query(`select id, title, revision_id, revision_timestamp, source_page_id, source_url, license, attribution, content, raw_content
     from documents where source_import_id = (select id from knowledge_imports where dump_id = $1) order by source_page_id`, [dumpId]);
   assert.equal(documents.rowCount, 2);
   assert.deepEqual(documents.rows.map((row) => row.revision_id), ["101", "103"]);
@@ -68,16 +69,31 @@ test("dump imports checkpoint atomically, resume without duplicates, and retain 
   assert.equal(documents.rows[0].source_url, "https://en.wikipedia.org/wiki/First_Page");
   assert.equal(documents.rows[0].license, "Test CC BY-SA");
   assert.equal(documents.rows[0].attribution, "Test source attribution");
-  assert.equal(documents.rows[0].content, "Points to [[Second Page|second page]].");
+  assert.equal(documents.rows[0].content, "Points to second page.");
+  assert.equal(documents.rows[0].raw_content, "Points to [[Second Page|second page]].");
 
   const relations = await pool.query(`select subject, object, evidence from knowledge_relations where document_id = $1`, [documents.rows[0].id]);
   assert.deepEqual(relations.rows, [{ subject: "First Page", object: "Second Page", evidence: "second page" }]);
   const jobs = await pool.query(`select count(*)::int as count from jobs where type = 'knowledge.index.batch' and payload->>'importId' = (select id::text from knowledge_imports where dump_id = $1)`, [dumpId]);
   assert.equal(jobs.rows[0].count, 2);
+  const indexed = await indexDocument(documents.rows[0].id);
+  assert.ok((indexed as { chunks: number }).chunks >= 1);
+  const indexedChunks = await pool.query("select content from chunks where document_id = $1", [documents.rows[0].id]);
+  assert.ok(indexedChunks.rows.every((row) => !row.content.includes("[[") && !row.content.includes("{{") && !row.content.includes("}}")));
 
+  // Simulate a document created by the previous release, where raw wikitext lived in `content`.
+  await pool.query("update documents set content = $1, raw_content = null, status = 'indexed', chunk_count = 1 where id = $2", ["Second [[Mira Province]].", documents.rows[1].id]);
+  await pool.query("insert into chunks (document_id, idx, content, embedding) values ($1, 0, $2, '[]'::jsonb)", [documents.rows[1].id, "Second [[Mira Province]]."]);
   const completedAgain = await importWikipediaDump(options);
   assert.equal(completedAgain.status, "completed");
   assert.equal(completedAgain.imported, 2);
+  assert.equal(completedAgain.normalized, 1);
+  const upgraded = await pool.query("select content, raw_content, status from documents where id = $1", [documents.rows[1].id]);
+  assert.deepEqual(upgraded.rows[0], { content: "Second Mira Province.", raw_content: "Second [[Mira Province]].", status: "pending" });
+  const oldChunks = await pool.query("select count(*)::int as count from chunks where document_id = $1", [documents.rows[1].id]);
+  assert.equal(oldChunks.rows[0].count, 0);
+  const noUpgradeRepeat = await importWikipediaDump(options);
+  assert.equal(noUpgradeRepeat.normalized, 0);
   const importCount = await pool.query("select count(*)::int as count from knowledge_imports where dump_id = $1", [dumpId]);
   assert.equal(importCount.rows[0].count, 1);
 });

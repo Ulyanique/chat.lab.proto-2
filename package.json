@@ -5,6 +5,7 @@
     "dev": "next dev",
     "db:push": "drizzle-kit push",
     "wiki:import": "tsx scripts/import-wikipedia.ts",
+    "wiki:evaluate": "tsx scripts/evaluate-wikitext.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
