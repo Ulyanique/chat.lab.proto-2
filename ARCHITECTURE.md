@@ -15,7 +15,7 @@ Principle: **the model is a replaceable compute component.** Memory, knowledge, 
 | Chat Engine / Context Manager / Prompt Engine | `src/modules/chat/*` |
 | Model Router / Model Manager / Providers | `src/modules/models/*` — `ModelProvider` interface in `types.ts`; adapters in `providers/` |
 | Memory | `src/modules/memory/*` |
-| Knowledge (Document Processor, Embedding adapter, RAG search) | `src/modules/knowledge/*`; embeddings go through `embedTexts()` in the model manager |
+| Knowledge (document processing, embedding adapter, RAG + source-backed article-link graph) | `src/modules/knowledge/*`; embeddings go through `embedTexts()` in the model manager; current Wikipedia slice is documented in `KNOWLEDGE_ARCHITECTURE.md` |
 | Learning (feedback, analyzer, dataset builder, evaluation, fine-tune prep) | `src/modules/learning/*` |
 | Tools / Agents | `src/modules/tools/*`, `src/modules/agents/*` |
 | Monitoring / Backup | `src/modules/monitoring/*`, `src/modules/system/backup.ts` |

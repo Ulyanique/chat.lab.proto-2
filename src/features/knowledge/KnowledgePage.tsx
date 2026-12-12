@@ -9,6 +9,7 @@ interface Doc {
   id: string;
   title: string;
   filename: string | null;
+  sourceUrl: string | null;
   size: number;
   status: "pending" | "indexing" | "indexed" | "error";
   error: string | null;
@@ -22,6 +23,16 @@ interface Hit {
   score: number;
   text: string;
 }
+interface Edge {
+  id: string;
+  subject: string;
+  predicate: string;
+  object: string;
+  evidence: string;
+  documentId: string;
+  sourceTitle: string;
+  sourceUrl: string | null;
+}
 
 const tone = { pending: "muted", indexing: "warn", indexed: "ok", error: "err" } as const;
 
@@ -34,6 +45,8 @@ export function KnowledgePage() {
   const [note, setNote] = useState({ title: "", text: "" });
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<Hit[] | null>(null);
+  const [entity, setEntity] = useState("");
+  const [edges, setEdges] = useState<Edge[] | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
   const upload = async (files: FileList | File[]) => {
@@ -45,11 +58,14 @@ export function KnowledgePage() {
     try {
       const fd = new FormData();
       list.forEach((f) => fd.append("files", f));
-      const r = await api<{ imported: { title: string; error?: string }[] }>("/api/knowledge/import", { method: "POST", body: fd });
+      const r = await api<{ imported: { title: string; relationCount?: number; error?: string }[] }>("/api/knowledge/import", { method: "POST", body: fd });
       const bad = r.imported.filter((i) => i.error);
       if (bad.length) setErr(bad.map((b) => `${b.title}: ${b.error}`).join(" · "));
       const ok = r.imported.length - bad.length;
-      if (ok) setMsg(`${ok} document(s) imported — indexing in background.`);
+      if (ok) {
+        const links = r.imported.reduce((sum, item) => sum + (item.relationCount ?? 0), 0);
+        setMsg(`${ok} document(s) imported — indexing in background.${links ? ` Extracted ${links} source-backed article links.` : ""}`);
+      }
       await reload();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Upload failed");
@@ -74,11 +90,18 @@ export function KnowledgePage() {
       setHits((await api<{ hits: Hit[] }>(`/api/knowledge/search?q=${encodeURIComponent(q)}`)).hits);
     });
 
+  const exploreGraph = () =>
+    act(async () => {
+      const term = entity.trim();
+      if (!term) return setEdges(null);
+      setEdges((await api<{ edges: Edge[] }>(`/api/knowledge/graph?entity=${encodeURIComponent(term)}`)).edges);
+    });
+
   return (
     <Page>
       <PageHeader
         title="Knowledge"
-        subtitle="Documents for retrieval (RAG). Kept separate from personal memory. TXT, MD, PDF, DOCX, HTML, JSON, CSV, source code."
+        subtitle="A source-grounded knowledge base, separate from personal memory. Upload saved Wikipedia article HTML to build an inspectable article-link graph."
         actions={data && <span className="text-xs text-muted">{data.stats.documents} docs · {data.stats.chunks} chunks</span>}
       />
       <PageBody>
@@ -110,6 +133,28 @@ export function KnowledgePage() {
                   <div key={i} className="border-l-2 border-accent/50 pl-3 text-[13px]">
                     <div className="flex items-center gap-2 text-xs"><FileText size={12} className="text-accent" /> {h.title} <span className="text-muted">· fragment {h.chunkIndex + 1} · score {Math.round(h.score * 100) / 100}</span></div>
                     <p className="mt-1 whitespace-pre-wrap text-muted">{h.text.slice(0, 420)}{h.text.length > 420 ? "…" : ""}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </Section>
+
+        <Section title="Article link graph" hint="Start with an article title. Edges mean “this page links to that page”; each one retains its source and link text. They are references, not verified facts.">
+          <div className="p-4">
+            <div className="flex gap-2">
+              <input className={inputCls} placeholder="Article title, e.g. Los Angeles" value={entity} onChange={(e) => setEntity(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void exploreGraph()} />
+              <Button onClick={() => void exploreGraph()}><Search size={13} /> Explore</Button>
+            </div>
+            {edges && (
+              <div className="mt-4 space-y-2">
+                {edges.length === 0 && <div className="text-xs text-muted">No imported article links for this title.</div>}
+                {edges.map((edge) => (
+                  <div key={edge.id} className="rounded-sm border border-line px-3 py-2 text-xs">
+                    <div><span className="font-medium">{edge.subject}</span> <span className="text-muted">— links to →</span> <span className="font-medium">{edge.object}</span></div>
+                    <div className="mt-1 text-muted">Anchor: “{edge.evidence}” · from {edge.sourceTitle}
+                      {edge.sourceUrl && <> · <a className="text-accent hover:underline" href={edge.sourceUrl} target="_blank" rel="noreferrer">open source</a></>}
+                    </div>
                   </div>
                 ))}
               </div>

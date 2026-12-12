@@ -20,6 +20,12 @@ Use the root `.env` or an exported `DATABASE_URL` for **both** Drizzle Kit and N
 
 For a production build use `npm run build` and `npm start -- --hostname localhost`. For development behind a trusted proxy, set `DEV_ORIGIN_HOST` to its exact hostname and run `npm run dev -- --hostname 0.0.0.0`. This allows Next.js dev assets and hot reload, **not** access control.
 
+## Knowledge prototype: Wikipedia article graph
+
+The first knowledge-growth slice builds an inspectable **article-link graph**, not a fact engine. Save an article page from `https://*.wikipedia.org/wiki/...` as HTML and upload it in **Knowledge**. The importer keeps the canonical source URL and records up to 500 deduplicated article links with their visible link text. Search an article title in **Article link graph** to inspect direct incoming/outgoing references and open the source.
+
+This currently requires user-supplied saved HTML; it does not crawl Wikipedia or the Wayback Machine, parse database dumps, decide whether claims are true, or follow graph paths. An edge means only “this article links to that article.” The extraction is deliberately conservative and is not a substitute for preserving the original snapshot, revision date, license/attribution, and exact evidence span. See [Knowledge architecture](KNOWLEDGE_ARCHITECTURE.md) for the staged design.
+
 ## Model setup
 
 Without any LLM the app runs with a **built-in extractive responder** (it quotes memory/knowledge; it is not a language model). To get real answers:

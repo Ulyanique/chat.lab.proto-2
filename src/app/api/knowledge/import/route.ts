@@ -10,11 +10,11 @@ export const POST = route(async (req) => {
     const form = await req.formData();
     const files = form.getAll("files").filter((f): f is File => typeof f !== "string");
     if (!files.length) throw new AppError("No files provided");
-    const out: { id?: string; title: string; error?: string }[] = [];
+    const out: { id?: string; title: string; relationCount?: number; error?: string }[] = [];
     for (const f of files) {
       try {
         const doc = await importDocument({ filename: f.name, mime: f.type, buffer: Buffer.from(await f.arrayBuffer()) });
-        out.push({ id: doc.id, title: doc.title });
+        out.push({ id: doc.id, title: doc.title, relationCount: doc.relationCount });
       } catch (e) {
         out.push({ title: f.name, error: e instanceof Error ? e.message : "failed" });
       }

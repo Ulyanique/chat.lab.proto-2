@@ -86,11 +86,29 @@ export const documents = pgTable("documents", {
   mime: text("mime"),
   size: integer("size").notNull().default(0),
   content: text("content").notNull().default(""),
+  sourceUrl: text("source_url"),
   status: text("status").notNull().default("pending"), // pending | indexing | indexed | error
   error: text("error"),
   chunkCount: integer("chunk_count").notNull().default(0),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+/** Provenance-backed article-to-article links; these are references, not asserted facts. */
+export const knowledgeRelations = pgTable(
+  "knowledge_relations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    documentId: uuid("document_id")
+      .notNull()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    subject: text("subject").notNull(),
+    predicate: text("predicate").notNull().default("links_to"),
+    object: text("object").notNull(),
+    evidence: text("evidence").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("knowledge_rel_subject_idx").on(t.subject), index("knowledge_rel_object_idx").on(t.object)],
+);
 
 export const chunks = pgTable(
   "chunks",
