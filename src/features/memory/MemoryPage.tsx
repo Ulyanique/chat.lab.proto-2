@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Archive, Pin, PinOff, Search, Trash2, Pencil } from "lucide-react";
 import { api, fmtTime, useApi } from "@/lib/api";
 import { Badge, Button, Empty, ErrorNote, Page, PageBody, PageHeader, Section, Toggle, cx, inputCls } from "@/components/ui";
@@ -38,7 +38,8 @@ export function MemoryPage() {
   const [type, setType] = useState<(typeof TYPES)[number]>("all");
   const [archived, setArchived] = useState(false);
   const [q, setQ] = useState("");
-  const [hits, setHits] = useState<{ id: string; type: string; content: string; score: number }[] | null>(null);
+  const [result, setResult] = useState<{ query: string; hits: { id: string; score: number }[] } | null>(null);
+  const hits = result?.query === q.trim() ? result.hits : null;
   const url = `/api/memory?status=${archived ? "archived" : "active"}${type !== "all" ? `&type=${type}` : ""}`;
   const { data, error, reload } = useApi<List>(url, 10000);
   const { data: settings, reload: reloadSettings } = useApi<Settings>("/api/settings");
@@ -46,10 +47,6 @@ export function MemoryPage() {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [add, setAdd] = useState({ type: "semantic", content: "" });
-
-  useEffect(() => {
-    if (!q.trim()) setHits(null);
-  }, [q]);
 
   const act = async (fn: () => Promise<unknown>) => {
     setErr(null);
@@ -63,9 +60,10 @@ export function MemoryPage() {
 
   const search = () =>
     act(async () => {
-      if (!q.trim()) return setHits(null);
-      const r = await api<{ hits: NonNullable<typeof hits> }>("/api/memory/search", { method: "POST", body: { query: q } });
-      setHits(r.hits);
+      const query = q.trim();
+      if (!query) return setResult(null);
+      const r = await api<{ hits: NonNullable<typeof hits> }>("/api/memory/search", { method: "POST", body: { query } });
+      setResult({ query, hits: r.hits });
     });
 
   const patchSettings = async (memory: Partial<Settings["memory"]>) => {

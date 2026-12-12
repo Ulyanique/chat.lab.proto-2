@@ -1,7 +1,6 @@
-import { inArray } from "drizzle-orm";
+import { count, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { documents, messages } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { conversations, documents, messages } from "@/db/schema";
 import { getSettings } from "./config";
 import { createLogger } from "./logger";
 import { setServiceStatus } from "./services";
@@ -14,7 +13,6 @@ import { forgetSweep, saveMemory, upsertEpisode } from "@/modules/memory/service
 import { indexDocument, queueIndex } from "@/modules/knowledge/service";
 import { analyzeExperience, queueAnalysis } from "@/modules/learning/feedback";
 import { writeBackupFile } from "@/modules/system/backup";
-import { conversations } from "@/db/schema";
 
 const log = createLogger("core");
 const g = globalThis as typeof globalThis & { __lacRuntime?: Promise<void> };
@@ -44,15 +42,22 @@ async function boot() {
       const userMessageId = String(p.userMessageId);
       const [msg] = await db.select().from(messages).where(eq(messages.id, userMessageId));
       if (!msg) return { skipped: "message gone" };
+      // An edit can opt out while a job for the original prompt is still queued.
+      if (msg.meta.skipMemoryExtraction) return { skipped: "memory disabled for prompt" };
       const candidates = [...extractFacts(msg.content), ...(await llmExtract(msg.content))];
       let saved = 0;
       for (const c of candidates) if (await saveMemory({ ...c, sourceIds: [msg.id] })) saved++;
 
-      const convId = String(p.conversationId);
-      const userMsgs = await db.select({ content: messages.content }).from(messages).where(eq(messages.conversationId, convId));
-      const [conv] = await db.select().from(conversations).where(eq(conversations.id, convId));
-      if (conv && userMsgs.length >= 4 && !s.memory.disabledTypes.includes("episodic")) {
-        await upsertEpisode(convId, `Conversation "${conv.title}" (${userMsgs.length} messages)`, [msg.id]);
+      if (!s.memory.disabledTypes.includes("episodic")) {
+        // The auto-generated conversation title can contain text from an opted-out prompt.
+        const [history] = await db
+          .select({ total: count(), optedOut: sql<boolean>`bool_or(${messages.meta} @> '{"skipMemoryExtraction":true}')` })
+          .from(messages)
+          .where(eq(messages.conversationId, msg.conversationId));
+        if (history.total >= 4 && !history.optedOut) {
+          const [conv] = await db.select().from(conversations).where(eq(conversations.id, msg.conversationId));
+          if (conv) await upsertEpisode(conv.id, `Conversation "${conv.title}" (${history.total} messages)`, [msg.id]);
+        }
       }
       return { candidates: candidates.length, saved };
     },

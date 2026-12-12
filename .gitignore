@@ -1,0 +1,19 @@
+# Dependencies and build output
+/node_modules/
+/.next/
+/out/
+/build/
+/coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Local configuration
+.env*
+!.env.example
+
+# Private runtime data: backups, logs, datasets and tool workspace
+/data/
+
+# Local tooling
+npm-debug.log*
+.DS_Store

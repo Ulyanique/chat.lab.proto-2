@@ -34,38 +34,42 @@ export async function api<T = unknown>(url: string, init: Omit<RequestInit, "bod
 
 /** Fetches `url` and optionally re-polls it. */
 export function useApi<T>(url: string | null, pollMs = 0) {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const alive = useRef(true);
-
-  const reload = useCallback(async () => {
-    if (!url) return;
-    try {
-      const d = await api<T>(url);
-      if (alive.current) {
-        setData(d);
-        setError(null);
-      }
-    } catch (e) {
-      if (alive.current) setError(e instanceof Error ? e.message : "Request failed");
-    } finally {
-      if (alive.current) setLoading(false);
-    }
-  }, [url]);
+  const [result, setResult] = useState<{ url: string; data: T | null; error: string | null } | null>(null);
+  const refresh = useRef<(() => Promise<void>) | null>(null);
+  const reload = useCallback(() => refresh.current?.() ?? Promise.resolve(), []);
 
   useEffect(() => {
-    alive.current = true;
-    void reload();
-    if (!pollMs) return () => void (alive.current = false);
-    const t = setInterval(() => void reload(), pollMs);
-    return () => {
-      alive.current = false;
-      clearInterval(t);
+    if (!url) return;
+    let pending: AbortController | null = null;
+    const load = async () => {
+      pending?.abort();
+      const controller = new AbortController();
+      pending = controller;
+      try {
+        const data = await api<T>(url, { signal: controller.signal });
+        if (!controller.signal.aborted) setResult({ url, data, error: null });
+      } catch (e) {
+        if (controller.signal.aborted) return;
+        const error = e instanceof Error ? e.message : "Request failed";
+        setResult((prev) => ({ url, data: prev?.url === url ? prev.data : null, error }));
+      } finally {
+        if (pending === controller) pending = null;
+      }
     };
-  }, [reload, pollMs]);
 
-  return { data, error, loading, reload };
+    refresh.current = load;
+    void load();
+    // Polls wait for slow requests. Explicit reloads supersede them.
+    const timer = pollMs ? setInterval(() => { if (!pending) void load(); }, pollMs) : undefined;
+    return () => {
+      clearInterval(timer);
+      pending?.abort();
+      refresh.current = null;
+    };
+  }, [url, pollMs]);
+
+  const current = result?.url === url ? result : null;
+  return { data: current?.data ?? null, error: current?.error ?? null, loading: !!url && !current, reload };
 }
 
 export function fmtBytes(n?: number | null) {

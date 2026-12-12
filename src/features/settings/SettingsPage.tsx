@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api, useApi } from "@/lib/api";
 import { Button, ErrorNote, Field, Page, PageBody, PageHeader, Section, Toggle, cx, inputCls } from "@/components/ui";
 
@@ -15,18 +15,15 @@ interface S {
 
 export function SettingsPage() {
   const { data, error, reload } = useApi<S>("/api/settings");
-  const [s, setS] = useState<S | null>(null);
+  const [draft, setDraft] = useState<S | null>(null);
+  const s = draft ?? data;
   const [saved, setSaved] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (data && !s) setS(data);
-  }, [data, s]);
 
   if (!s) return <Page><PageHeader title="Settings" /><PageBody><ErrorNote error={error} /></PageBody></Page>;
   const set = <K extends keyof S>(k: K, v: Partial<S[K]>) => {
     setSaved(false);
-    setS({ ...s, [k]: { ...s[k], ...v } });
+    setDraft({ ...s, [k]: { ...s[k], ...v } });
   };
 
   const save = async () => {
@@ -95,7 +92,7 @@ export function SettingsPage() {
           <Section title="Security">
             <div className="space-y-3 p-4">
               <Toggle checked={s.security.allowFsWrite} onChange={(v) => set("security", { allowFsWrite: v })} label="Allow tools to write files" hint="Writes are confined to data/workspace, need explicit confirmation and are audited." />
-              <p className="text-[11px] text-muted">The API listens on localhost only by default. Agents have no shell access.</p>
+              <p className="text-[11px] text-muted">The API has no sign-in. Keep it on a trusted host. Agents have no shell access.</p>
             </div>
           </Section>
         </div>

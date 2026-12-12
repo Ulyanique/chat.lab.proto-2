@@ -1,7 +1,8 @@
 import { appendFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 
-export const DATA_DIR = process.env.DATA_DIR ?? path.join(process.cwd(), "data");
+const runtimeDir = process.env.DATA_DIR || "data";
+export const DATA_DIR = path.resolve(/* turbopackIgnore: true */ runtimeDir);
 const LOG_FILE = path.join(DATA_DIR, "logs", "core.log");
 
 type Level = "debug" | "info" | "warn" | "error";

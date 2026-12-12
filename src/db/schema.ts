@@ -38,6 +38,7 @@ export type MessageMeta = {
   sources?: { documentId: string; title: string; chunkIndex: number; score: number; snippet: string }[];
   memory?: { id: string; type: string; content: string }[];
   edited?: boolean;
+  skipMemoryExtraction?: boolean; // Applies to this prompt even on later retries or regenerations.
 };
 
 export const messages = pgTable(
