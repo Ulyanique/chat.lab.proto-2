@@ -32,16 +32,16 @@ test("editing preserves the prompt and earlier messages within the same millisec
   const id = await newChat(t);
   const other = await newChat(t);
   const { rows: [previous, target, reply, unrelated] } = await pool.query<{ id: string }>(`
-    insert into messages (conversation_id, role, content, created_at) values
-      ($1, 'assistant', 'earlier', '2026-01-01 12:00:00.123001'),
-      ($1, 'user', 'original', '2026-01-01 12:00:00.123002'),
-      ($1, 'assistant', 'later', '2026-01-01 12:00:00.123003'),
-      ($2, 'user', 'other chat', '2026-01-01 12:00:00.123004')
+    insert into messages (conversation_id, role, content, created_at, meta) values
+      ($1, 'assistant', 'earlier', '2026-01-01 12:00:00.123001', '{}'),
+      ($1, 'user', 'original', '2026-01-01 12:00:00.123002', '{"skipMemoryExtraction":true}'),
+      ($1, 'assistant', 'later', '2026-01-01 12:00:00.123003', '{}'),
+      ($2, 'user', 'other chat', '2026-01-01 12:00:00.123004', '{}')
     returning id`, [id, other]);
 
   await assert.rejects(editUserMessage(id, reply.id, "invalid", false), { status: 404 });
   await assert.rejects(editUserMessage(id, unrelated.id, "invalid", false), { status: 404 });
-  const edited = await editUserMessage(id, target.id, "edited", true);
+  const edited = await editUserMessage(id, target.id, "edited", false);
   assert.deepEqual(edited, { id: target.id, content: "edited" });
   const { messages } = await getConversationWithMessages(id);
   assert.deepEqual(messages.map((m) => m.id), [previous.id, target.id]);

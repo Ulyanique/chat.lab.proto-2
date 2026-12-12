@@ -51,7 +51,7 @@ export async function editUserMessage(conversationId: string, id: string, conten
     await tx.delete(messages).where(and(eq(messages.conversationId, conversationId), gt(messages.createdAt, cutoff)));
     const [updated] = await tx
       .update(messages)
-      .set({ content, meta: { ...row.meta, edited: true, skipMemoryExtraction } })
+      .set({ content, meta: { ...row.meta, edited: true, skipMemoryExtraction: skipMemoryExtraction || !!row.meta.skipMemoryExtraction } })
       .where(target)
       .returning({ id: messages.id, content: messages.content });
     return updated;
