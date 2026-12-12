@@ -1,4 +1,4 @@
-import corpus from "../tests/fixtures/wikitext-eval-v1.json";
+import corpus from "../tests/fixtures/wikitext-eval-v2.json";
 import { normalizeWikitext } from "@/modules/knowledge/wikitext";
 
 const cases = corpus.map((example) => {
@@ -16,7 +16,7 @@ const cases = corpus.map((example) => {
 const requiredCount = cases.reduce((sum, example) => sum + example.required.length, 0);
 const requiredFound = cases.reduce((sum, example) => sum + example.required.filter((item) => item.found).length, 0);
 const result = {
-  dataset: "synthetic-wikitext-eval-v1",
+  dataset: "synthetic-wikitext-eval-v2",
   examples: cases.length,
   exactMatches: cases.filter((example) => example.exact).length,
   exactMatchRate: cases.filter((example) => example.exact).length / cases.length,

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import corpus from "./fixtures/wikitext-eval-v1.json";
+import corpus from "./fixtures/wikitext-eval-v2.json";
 import { normalizeWikitext } from "@/modules/knowledge/wikitext";
 
 test("fixed synthetic Wikitext evaluation keeps the readable content and removes markup", () => {
@@ -23,4 +23,21 @@ test("fixed synthetic Wikitext evaluation keeps the readable content and removes
   assert.deepEqual(failures, []);
   assert.equal(requiredFound / requiredCount, 1);
   assert.equal(markupLeaks, 0);
+});
+
+test("nowiki content stays literal instead of being reinterpreted as links or templates", () => {
+  const actual = normalizeWikitext("Visible <nowiki>[[literal target]] {{literal template}} &amp;</nowiki> text.");
+  assert.equal(actual, "Visible [[literal target]] {{literal template}} &amp; text.");
+});
+
+test("nested unknown templates are discarded without hiding following prose", () => {
+  const actual = normalizeWikitext("Before {{outer|keep {{inner|hidden}} end}} after [[東京]].");
+  assert.equal(actual, "Before after 東京.");
+  assert.doesNotMatch(actual, /\\{\\{|\\}\\}|\\[\\[|\\]\\]/);
+});
+
+test("an unterminated template fails closed without leaking markup", () => {
+  const actual = normalizeWikitext("Visible lead. {{broken|untrusted trailing text");
+  assert.equal(actual, "Visible lead.");
+  assert.doesNotMatch(actual, /\\{\\{|\\}\\}/);
 });

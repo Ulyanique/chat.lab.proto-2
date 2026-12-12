@@ -36,6 +36,12 @@
     "required": ["about 5 km away"]
   },
   {
+    "id": "unicode-target-and-label",
+    "wikitext": "[[東京|とうきょう]] is written as café in this passage, with Ελληνικά and 中文.",
+    "expected": "とうきょう is written as café in this passage, with Ελληνικά and 中文.",
+    "required": ["とうきょう", "café", "Ελληνικά", "中文"]
+  },
+  {
     "id": "media-and-categories",
     "wikitext": "[[Category:Demo]]\nA [[File:map.png|thumb|A map]] shows [[Subject]].",
     "expected": "A shows Subject.",

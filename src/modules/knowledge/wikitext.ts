@@ -115,13 +115,23 @@ function flattenTables(text: string) {
 
 /** Deterministic, deliberately conservative Wikitext-to-text projection for retrieval. */
 export function normalizeWikitext(wikitext: string): string {
+  const literalRegions: string[] = [];
+  let tokenPrefix = "\uE000WTX";
+  while (wikitext.includes(tokenPrefix)) tokenPrefix += "X";
   let text = wikitext
+    // <nowiki> disables Wikitext parsing: protect its literal contents from link/template passes.
+    .replace(/<nowiki\b[^>]*>([\s\S]*?)<\/nowiki\s*>|<nowiki\b[^>]*\/\s*>/gi, (_match, contents: string | undefined) => {
+      if (contents === undefined) return " ";
+      const token = `${tokenPrefix}${literalRegions.length}\uE001`;
+      literalRegions.push(contents);
+      return token;
+    })
     .replace(/<!---[\s\S]*?--->|<!--[\s\S]*?-->/g, " ")
     .replace(/<ref\b[^>]*\/\s*>/gi, " ")
     .replace(/<ref\b[^>]*>[\s\S]*?<\/ref\s*>/gi, " ")
     .replace(/<references\b[^>]*>[\s\S]*?<\/references\s*>/gi, " ")
     .replace(/<(gallery|timeline)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")
-    .replace(/<(nowiki|syntaxhighlight|source|math)\b[^>]*>|<\/(nowiki|syntaxhighlight|source|math)\s*>/gi, "")
+    .replace(/<(syntaxhighlight|source|math)\b[^>]*>|<\/(syntaxhighlight|source|math)\s*>/gi, "")
     .replace(/<\/(?:p|div|li|h[1-6]|tr|table|section|blockquote|br)>/gi, "\n");
   text = renderTemplates(text);
   text = flattenTables(text);
@@ -142,5 +152,5 @@ export function normalizeWikitext(wikitext: string): string {
     .map((line) => line.trim())
     .join("\n")
     .trim();
-  return text;
+  return text.replace(new RegExp(`${tokenPrefix}(\\d+)\\uE001`, "g"), (_token, index: string) => literalRegions[Number(index)] ?? "");
 }
